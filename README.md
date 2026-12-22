@@ -72,6 +72,7 @@ $checkout = ZainCash::createPayment([
     'successUrl' => route('zaincash.return', $order),
     'failureUrl' => route('zaincash.return', $order),
     'orderId' => 'INV-'.$order->id,
+    // 'webhookUrl' => route('zaincash.webhook'), once ZainCash confirms it takes one per payment
     // 'externalReferenceId' => ..., a new UUID is made for you if you leave it out
 ]);
 
@@ -207,7 +208,7 @@ These come from the Quick Start guide or common OAuth2 practice, not from the fu
 - The token claims (`transactionId`, `externalReferenceId`, `status`) and the token's query parameter (`token`).
 - Whether tokens are signed with the API key using HS256, and whether they always include `exp`.
 - The status words for success, failure and reversal.
-- How webhooks are registered and how they carry their token.
+- How webhooks are registered (per payment, as `webhookUrl`, or once for the account) and how they carry their token.
 - Payment limits: minimum and maximum amounts, and how long a payment can wait.
 - When a payment can still be reversed.
 

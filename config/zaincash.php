@@ -75,6 +75,9 @@ return [
             'failure_url' => 'failureUrl',
             'description' => 'description',
             'language' => 'language',
+            // TODO: confirm. Set it if ZainCash takes a webhook URL with each payment
+            // instead of one registered for the merchant account.
+            'webhook_url' => null,
         ],
         'init_response' => [
             'transaction_id' => ['transactionId', 'data.transactionId', 'id'],

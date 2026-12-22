@@ -68,6 +68,24 @@ class ZainCashClientTest extends TestCase
             ]);
     }
 
+    public function test_a_webhook_url_is_sent_only_once_its_field_name_is_configured(): void
+    {
+        Http::fake([
+            '*/oauth2/token' => Http::response($this->tokenResponse()),
+            '*/transaction/init' => Http::response(['transactionId' => 'TX-1', 'redirectUrl' => 'https://pg-uat.zaincash.iq/pay/TX-1']),
+        ]);
+
+        ZainCash::createPayment($this->payment(['webhookUrl' => 'https://crm.test/hook']));
+        Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/init') && ! str_contains($request->body(), 'crm.test/hook'));
+
+        config()->set('zaincash.fields.init_request.webhook_url', 'notificationUrl');
+        $this->app->forgetInstance(ZainCashClient::class);
+        ZainCash::clearResolvedInstances();
+
+        ZainCash::createPayment($this->payment(['webhookUrl' => 'https://crm.test/hook']));
+        Http::assertSent(fn (Request $request): bool => ($request->data()['notificationUrl'] ?? null) === 'https://crm.test/hook');
+    }
+
     public function test_the_access_token_is_reused_until_it_expires(): void
     {
         Http::fake([

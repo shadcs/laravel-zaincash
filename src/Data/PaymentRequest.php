@@ -20,12 +20,13 @@ final readonly class PaymentRequest
         public ?string $orderId = null,
         public ?string $description = null,
         public ?string $language = null,
+        public ?string $webhookUrl = null,
     ) {
         if ($amount <= 0) {
             throw new InvalidArgumentException('The ZainCash amount must be a whole number of dinars above zero.');
         }
 
-        foreach (['successUrl' => $successUrl, 'failureUrl' => $failureUrl] as $name => $url) {
+        foreach (array_filter(['successUrl' => $successUrl, 'failureUrl' => $failureUrl, 'webhookUrl' => $webhookUrl ?? false]) as $name => $url) {
             if (filter_var($url, FILTER_VALIDATE_URL) === false || ! preg_match('#^https?://#i', $url)) {
                 throw new InvalidArgumentException("The ZainCash {$name} must be an absolute http(s) URL.");
             }
@@ -42,7 +43,7 @@ final readonly class PaymentRequest
     }
 
     /**
-     * @param  array{amount: int|float|string, successUrl: string, failureUrl: string, externalReferenceId?: ?string, orderId?: ?string, description?: ?string, language?: ?string}  $attributes
+     * @param  array{amount: int|float|string, successUrl: string, failureUrl: string, externalReferenceId?: ?string, orderId?: ?string, description?: ?string, language?: ?string, webhookUrl?: ?string}  $attributes
      */
     public static function fromArray(array $attributes): self
     {
@@ -60,6 +61,7 @@ final readonly class PaymentRequest
             orderId: $attributes['orderId'] ?? null,
             description: $attributes['description'] ?? null,
             language: $attributes['language'] ?? null,
+            webhookUrl: $attributes['webhookUrl'] ?? null,
         );
     }
 
@@ -79,6 +81,7 @@ final readonly class PaymentRequest
             'failure_url' => $this->failureUrl,
             'description' => $this->description,
             'language' => $this->language ?? $defaultLanguage,
+            'webhook_url' => $this->webhookUrl,
         ];
     }
 }
