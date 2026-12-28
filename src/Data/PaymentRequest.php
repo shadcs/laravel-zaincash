@@ -66,14 +66,14 @@ final readonly class PaymentRequest
     }
 
     /**
-     * ZainCash's own spelling: En, Ar or Ku. Anything else becomes English.
+     * The codes ZainCash accepts: en, ar or ku, in lower case. Anything else becomes English.
      */
     private static function language(?string $language): string
     {
         return match (strtolower(substr((string) $language, 0, 2))) {
-            'ar' => 'Ar',
-            'ku', 'ck' => 'Ku',
-            default => 'En',
+            'ar' => 'ar',
+            'ku', 'ck' => 'ku',
+            default => 'en',
         };
     }
 

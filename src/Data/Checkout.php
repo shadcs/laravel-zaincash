@@ -16,5 +16,7 @@ final readonly class Checkout
         public string $redirectUrl,
         public string $externalReferenceId,
         public array $raw = [],
+        /** When the payment page stops working, about 15 minutes after it's made. */
+        public ?\DateTimeImmutable $expiresAt = null,
     ) {}
 }

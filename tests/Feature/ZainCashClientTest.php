@@ -36,8 +36,10 @@ class ZainCashClientTest extends TestCase
         Http::fake([
             self::BASE.'/oauth2/token' => Http::response($this->tokenResponse()),
             self::BASE.'/api/v2/payment-gateway/transaction/init' => Http::response([
-                'status' => 'PENDING',
+                // Means the request was accepted, not that anyone has paid.
+                'status' => 'SUCCESS',
                 'transactionDetails' => ['transactionId' => 'TX-1001'],
+                'expiryTime' => '2026-12-28T19:48:49.897+03:00',
                 'redirectUrl' => 'https://pg-uat.zaincash.iq/pay/TX-1001',
             ]),
         ]);
@@ -47,6 +49,7 @@ class ZainCashClientTest extends TestCase
         $this->assertSame('TX-1001', $checkout->transactionId);
         $this->assertSame('https://pg-uat.zaincash.iq/pay/TX-1001', $checkout->redirectUrl);
         $this->assertSame(self::REF, $checkout->externalReferenceId);
+        $this->assertSame('2026-12-28T16:48:49+00:00', $checkout->expiresAt?->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM));
 
         Http::assertSent(fn (Request $request): bool => $request->url() === self::BASE.'/oauth2/token'
             && $request->method() === 'POST'
@@ -67,13 +70,13 @@ class ZainCashClientTest extends TestCase
                     'successUrl' => 'https://crm.test/pay/return',
                     'failureUrl' => 'https://crm.test/pay/return?failed=1',
                 ],
-                'language' => 'En',
+                'language' => 'en',
             ]);
     }
 
     public function test_language_is_sent_the_way_zaincash_writes_it(): void
     {
-        foreach (['en' => 'En', 'AR' => 'Ar', 'ku' => 'Ku', 'ckb' => 'Ku', 'fr' => 'En'] as $given => $sent) {
+        foreach (['en' => 'en', 'AR' => 'ar', 'Ku' => 'ku', 'ckb' => 'ku', 'fr' => 'en'] as $given => $sent) {
             $this->assertSame($sent, $this->payment(['language' => $given])->values('IQD', null)['language']);
         }
     }
@@ -182,6 +185,28 @@ class ZainCashClientTest extends TestCase
             $this->assertStringContainsString('Duplicate externalReferenceId', $exception->getMessage());
             foreach ([self::CLIENT_SECRET, self::ACCESS_TOKEN, self::API_KEY] as $secret) {
                 $this->assertStringNotContainsString($secret, $exception->getMessage());
+            }
+        }
+    }
+
+    public function test_a_refusal_sent_with_http_200_is_an_error_with_its_reason(): void
+    {
+        $refusal = fn (string $reason) => Http::response(['err' => ['msg' => $reason], 'redirectError' => false, 'redirectUrl' => null]);
+        Http::fake([
+            '*/oauth2/token' => Http::response($this->tokenResponse()),
+            '*/transaction/init' => $refusal('Invalid Service Type'),
+            '*/transaction/inquiry/*' => $refusal('Incorrect transaction ID'),
+        ]);
+
+        foreach ([
+            'Invalid Service Type' => fn () => ZainCash::createPayment($this->payment()),
+            'Incorrect transaction ID' => fn () => ZainCash::inquiry('TX-1001'),
+        ] as $reason => $call) {
+            try {
+                $call();
+                $this->fail("Expected ApiException for {$reason}.");
+            } catch (ApiException $exception) {
+                $this->assertSame($reason, $exception->apiMessage);
             }
         }
     }

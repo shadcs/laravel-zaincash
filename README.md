@@ -9,7 +9,7 @@ Take ZainCash wallet payments in a Laravel app, using ZainCash's Payment Gateway
 
 Supports PHP 8.3+ and Laravel 11, 12 and 13.
 
-> **Status: not yet tried against ZainCash itself.** This was built from ZainCash's integration guide (v1.0) and other public v2 integrations. Every endpoint path, field name, token claim and status word is in `config/zaincash.php`, so it can be corrected there. Make a test payment before taking real ones. See [Still to confirm](#still-to-confirm).
+> **Status: payments and inquiry tried against ZainCash's test system.** Webhooks and reversal are not tried yet. Every endpoint path, field name, token claim and status word is in `config/zaincash.php`, so it can be corrected there. Make a test payment before taking real ones. See [Still to confirm](#still-to-confirm).
 
 ## How a payment works
 
@@ -204,8 +204,6 @@ The package logs nothing. Its exceptions and dumps never include your client sec
 Nothing here has been tried with real credentials yet. Check each against ZainCash's docs or a test transaction, and fix them in `config/zaincash.php` if needed:
 
 - The production host.
-- Whether the inquiry answer includes your `externalReferenceId`. If it doesn't, `confirm()` and `verifyRedirect()` refuse the payment when you pass a reference.
-- Whether a payment can carry a description. It isn't sent for now.
 - Whether tokens always include `exp`.
 - Payment limits: minimum and maximum amounts, and how long a payment can wait.
 - When a payment can still be reversed.

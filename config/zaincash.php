@@ -60,7 +60,7 @@ return [
     // ZainCash accepts IQD only, in whole dinars.
     'currency' => 'IQD',
 
-    // en, ar or ku. Sent as ZainCash writes them: En, Ar, Ku.
+    // en, ar or ku.
     'language' => env('ZAINCASH_LANGUAGE', 'en'),
 
     /*
@@ -77,7 +77,7 @@ return [
             'currency' => 'amount.currency',
             'success_url' => 'redirectUrls.successUrl',
             'failure_url' => 'redirectUrls.failureUrl',
-            // TODO: confirm. Not in the integrations we could read, so it isn't sent.
+            // ZainCash accepts "description" but nothing says it's used, so it isn't sent.
             'description' => null,
             'language' => 'language',
             // The webhook is registered once, for the merchant account. Name a field
@@ -87,7 +87,10 @@ return [
         'init_response' => [
             'transaction_id' => ['transactionDetails.transactionId', 'transactionId', 'data.transactionId', 'id'],
             'redirect_url' => ['redirectUrl', 'data.redirectUrl'],
+            'expires_at' => ['expiryTime'],
         ],
+        // ZainCash refuses with HTTP 200 and the reason here.
+        'error' => ['err.msg'],
         'transaction' => [
             'transaction_id' => ['transactionDetails.transactionId', 'transactionId', 'data.transactionId', 'id'],
             'external_reference' => ['transactionDetails.externalReferenceId', 'externalReferenceId', 'data.externalReferenceId'],

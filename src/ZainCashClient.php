@@ -72,7 +72,7 @@ class ZainCashClient
             throw ApiException::unexpectedBody('payment', $response, 'a redirect URL');
         }
 
-        return new Checkout($transactionId, $redirectUrl, $request->externalReferenceId, $data);
+        return new Checkout($transactionId, $redirectUrl, $request->externalReferenceId, $data, $this->time(Fields::string($data, (array) $this->field('init_response.expires_at'))));
     }
 
     /**
@@ -375,6 +375,10 @@ class ZainCashClient
             throw new ApiException("ZainCash {$operation} answered with a body that isn't JSON.", $response->status());
         }
 
+        if (($reason = Fields::string($body, (array) $this->field('error', []))) !== null) {
+            throw ApiException::refused($operation, $response, $reason, $body);
+        }
+
         return $body;
     }
 
@@ -385,6 +389,15 @@ class ZainCashClient
     protected function transaction(array $body, ?array $statuses = null): Transaction
     {
         return Transaction::fromArray($body, (array) $this->field('transaction'), $statuses ?? (array) ($this->config['statuses'] ?? []));
+    }
+
+    protected function time(?string $value): ?\DateTimeImmutable
+    {
+        try {
+            return $value === null ? null : new \DateTimeImmutable($value);
+        } catch (\Exception) {
+            return null;
+        }
     }
 
     protected function endpoint(string $name): string

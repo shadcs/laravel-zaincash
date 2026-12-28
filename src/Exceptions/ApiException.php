@@ -44,6 +44,16 @@ class ApiException extends ZainCashException
         return new self($message, $response->status(), $apiMessage, $keepBody ? $body : null);
     }
 
+    /**
+     * ZainCash refused, giving its reason in the body of an HTTP 200 answer.
+     *
+     * @param  array<array-key, mixed>  $body
+     */
+    public static function refused(string $operation, Response $response, string $reason, array $body): self
+    {
+        return new self("ZainCash {$operation} refused: {$reason}", $response->status(), $reason, $body);
+    }
+
     public static function unexpectedBody(string $operation, Response $response, string $missing, bool $keepBody = true): self
     {
         $body = $response->json();
