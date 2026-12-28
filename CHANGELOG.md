@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 - Unreleased
+## 0.2.0 - 2026-12-28
 
 Matches the message formats ZainCash's v2 API uses. 0.1.0 could not take a payment.
 
