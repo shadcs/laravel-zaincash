@@ -36,9 +36,9 @@ class ZainCashClientTest extends TestCase
         Http::fake([
             self::BASE.'/oauth2/token' => Http::response($this->tokenResponse()),
             self::BASE.'/api/v2/payment-gateway/transaction/init' => Http::response([
-                'transactionId' => 'TX-1001',
-                'redirectUrl' => 'https://pg-uat.zaincash.iq/pay/TX-1001',
                 'status' => 'PENDING',
+                'transactionDetails' => ['transactionId' => 'TX-1001'],
+                'redirectUrl' => 'https://pg-uat.zaincash.iq/pay/TX-1001',
             ]),
         ]);
 
@@ -61,11 +61,39 @@ class ZainCashClientTest extends TestCase
             && $request->data() === [
                 'externalReferenceId' => self::REF,
                 'orderId' => 'INV-77',
-                'amount' => ['value' => 25000, 'currency' => 'IQD'],
-                'successUrl' => 'https://crm.test/pay/return',
-                'failureUrl' => 'https://crm.test/pay/return?failed=1',
-                'language' => 'en',
+                'serviceType' => self::SERVICE_TYPE,
+                'amount' => ['value' => '25000', 'currency' => 'IQD'],
+                'redirectUrls' => [
+                    'successUrl' => 'https://crm.test/pay/return',
+                    'failureUrl' => 'https://crm.test/pay/return?failed=1',
+                ],
+                'language' => 'En',
             ]);
+    }
+
+    public function test_language_is_sent_the_way_zaincash_writes_it(): void
+    {
+        foreach (['en' => 'En', 'AR' => 'Ar', 'ku' => 'Ku', 'ckb' => 'Ku', 'fr' => 'En'] as $given => $sent) {
+            $this->assertSame($sent, $this->payment(['language' => $given])->values('IQD', null)['language']);
+        }
+    }
+
+    public function test_without_a_service_type_nothing_is_sent_and_it_counts_as_not_configured(): void
+    {
+        config()->set('zaincash.credentials.test.service_type', '');
+        $this->app->forgetInstance(ZainCashClient::class);
+        ZainCash::clearResolvedInstances();
+
+        $this->assertFalse(ZainCash::isConfigured());
+
+        try {
+            ZainCash::createPayment($this->payment());
+            $this->fail('Expected ConfigurationException.');
+        } catch (ConfigurationException $exception) {
+            $this->assertStringContainsString('service_type', $exception->getMessage());
+        }
+
+        Http::assertNothingSent();
     }
 
     public function test_a_webhook_url_is_sent_only_once_its_field_name_is_configured(): void
@@ -257,7 +285,11 @@ class ZainCashClientTest extends TestCase
     {
         foreach ([
             'SUCCESS' => TransactionStatus::Success,
-            'completed' => TransactionStatus::Success,
+            // ZainCash's word for a finished reversal, not for a payment.
+            'COMPLETED' => TransactionStatus::Pending,
+            'OTP_SENT' => TransactionStatus::Pending,
+            'CUSTOMER_AUTHENTICATION_REQUIRED' => TransactionStatus::Pending,
+            'REFUNDED' => TransactionStatus::Reversed,
             'FAILED' => TransactionStatus::Failed,
             'EXPIRED' => TransactionStatus::Failed,
             'REVERSED' => TransactionStatus::Reversed,
@@ -304,7 +336,7 @@ class ZainCashClientTest extends TestCase
     {
         Http::fake([
             '*/oauth2/token' => Http::response($this->tokenResponse()),
-            '*/transaction/inquiry/*' => Http::response(['amount' => ['value' => 25000, 'currency' => 'USD']] + $this->transaction()),
+            '*/transaction/inquiry/*' => Http::response(array_replace_recursive($this->transaction(), ['transactionDetails' => ['amount' => ['currency' => 'USD']]])),
         ]);
 
         $this->expectException(PaymentMismatchException::class);
@@ -314,7 +346,7 @@ class ZainCashClientTest extends TestCase
     public function test_confirm_refuses_a_transaction_without_an_amount(): void
     {
         $body = $this->transaction();
-        unset($body['amount']);
+        unset($body['transactionDetails']['amount']);
         Http::fake([
             '*/oauth2/token' => Http::response($this->tokenResponse()),
             '*/transaction/inquiry/*' => Http::response($body),
@@ -328,12 +360,13 @@ class ZainCashClientTest extends TestCase
     {
         Http::fake([
             '*/oauth2/token' => Http::response($this->tokenResponse()),
-            self::BASE.'/api/v2/payment-gateway/transaction/reverse' => Http::response(['transactionId' => 'TX-1001', 'status' => 'REVERSED']),
+            self::BASE.'/api/v2/payment-gateway/transaction/reverse' => Http::response(['status' => 'COMPLETED', 'reversalReferenceId' => 'RV-1']),
         ]);
 
         $result = ZainCash::reverse('TX-1001', 'Customer cancelled');
 
         $this->assertSame(TransactionStatus::Reversed, $result->status);
+        $this->assertFalse($result->isPaid());
         Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/transaction/reverse')
             && $this->sentWithBearer($request)
             && $request['transactionId'] === 'TX-1001'

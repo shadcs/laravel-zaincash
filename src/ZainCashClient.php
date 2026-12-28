@@ -55,7 +55,7 @@ class ZainCashClient
 
         $body = Fields::build(
             (array) $this->field('init_request'),
-            $request->values((string) ($this->config['currency'] ?? 'IQD'), $this->config['language'] ?? null),
+            ['service_type' => $this->serviceType()] + $request->values((string) ($this->config['currency'] ?? 'IQD'), $this->config['language'] ?? null),
         );
 
         $response = $this->send('payment', fn (PendingRequest $http): Response => $http->post($this->endpoint('init'), $body));
@@ -193,7 +193,13 @@ class ZainCashClient
 
         $response = $this->send('reversal', fn (PendingRequest $http): Response => $http->post($this->endpoint('reverse'), $body));
 
-        return $this->transaction($this->json('reversal', $response));
+        // Here COMPLETED means the reversal went through, never that a payment did.
+        $words = (array) ($this->config['statuses'] ?? []);
+
+        return $this->transaction($this->json('reversal', $response), [
+            'reversed' => array_merge((array) ($words['reversed'] ?? []), (array) ($words['reversal_done'] ?? [])),
+            'failed' => (array) ($words['failed'] ?? []),
+        ]);
     }
 
     public function environment(): Environment
@@ -223,12 +229,24 @@ class ZainCashClient
     }
 
     /**
-     * Whether the current environment has a host and all three credentials.
+     * The service type ZainCash gave you, which every payment must carry.
+     */
+    public function serviceType(): string
+    {
+        $environment = $this->environment()->value;
+        $type = trim((string) ($this->config['credentials'][$environment]['service_type'] ?? ''));
+
+        return $type !== '' ? $type : throw ConfigurationException::missing("credentials.{$environment}.service_type");
+    }
+
+    /**
+     * Whether the current environment has a host, all three credentials and a service type.
      */
     public function isConfigured(): bool
     {
         try {
             $this->credentials();
+            $this->serviceType();
             $this->baseUrl();
 
             return true;
@@ -362,10 +380,11 @@ class ZainCashClient
 
     /**
      * @param  array<array-key, mixed>  $body
+     * @param  array<string, list<string>>|null  $statuses  Defaults to config('zaincash.statuses').
      */
-    protected function transaction(array $body): Transaction
+    protected function transaction(array $body, ?array $statuses = null): Transaction
     {
-        return Transaction::fromArray($body, (array) $this->field('transaction'), (array) ($this->config['statuses'] ?? []));
+        return Transaction::fromArray($body, (array) $this->field('transaction'), $statuses ?? (array) ($this->config['statuses'] ?? []));
     }
 
     protected function endpoint(string $name): string

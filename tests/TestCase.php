@@ -16,6 +16,8 @@ abstract class TestCase extends Orchestra
 
     public const string API_KEY = 'test-api-key-for-signing-tokens';
 
+    public const string SERVICE_TYPE = 'JAWS';
+
     public const string BASE = 'https://pg-api-uat.zaincash.iq';
 
     public const string ACCESS_TOKEN = 'test-access-token';
@@ -45,6 +47,7 @@ abstract class TestCase extends Orchestra
             'client_id' => self::CLIENT_ID,
             'client_secret' => self::CLIENT_SECRET,
             'api_key' => self::API_KEY,
+            'service_type' => self::SERVICE_TYPE,
         ]);
         $app['config']->set('zaincash.http.retry_delay', 0);
     }
@@ -65,11 +68,13 @@ abstract class TestCase extends Orchestra
     protected function transaction(string $status = 'SUCCESS', int $amount = 25000, string $reference = 'b3f1c1de-8a55-4bb5-9d61-3c0d0b7c8f10'): array
     {
         return [
-            'transactionId' => 'TX-1001',
-            'externalReferenceId' => $reference,
-            'orderId' => 'INV-77',
             'status' => $status,
-            'amount' => ['value' => $amount, 'currency' => 'IQD'],
+            'transactionDetails' => [
+                'transactionId' => 'TX-1001',
+                'externalReferenceId' => $reference,
+                'orderId' => 'INV-77',
+                'amount' => ['value' => $amount, 'currency' => 'IQD'],
+            ],
         ];
     }
 

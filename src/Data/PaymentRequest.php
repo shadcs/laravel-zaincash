@@ -66,6 +66,18 @@ final readonly class PaymentRequest
     }
 
     /**
+     * ZainCash's own spelling: En, Ar or Ku. Anything else becomes English.
+     */
+    private static function language(?string $language): string
+    {
+        return match (strtolower(substr((string) $language, 0, 2))) {
+            'ar' => 'Ar',
+            'ku', 'ck' => 'Ku',
+            default => 'En',
+        };
+    }
+
+    /**
      * The values to send, by their config('zaincash.fields.init_request') key.
      *
      * @return array<string, mixed>
@@ -75,12 +87,13 @@ final readonly class PaymentRequest
         return [
             'external_reference' => $this->externalReferenceId,
             'order_id' => $this->orderId,
-            'amount' => $this->amount,
+            // ZainCash's examples send the amount as text.
+            'amount' => (string) $this->amount,
             'currency' => $currency,
             'success_url' => $this->successUrl,
             'failure_url' => $this->failureUrl,
             'description' => $this->description,
-            'language' => $this->language ?? $defaultLanguage,
+            'language' => self::language($this->language ?? $defaultLanguage),
             'webhook_url' => $this->webhookUrl,
         ];
     }

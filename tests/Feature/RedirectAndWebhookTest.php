@@ -109,6 +109,29 @@ class RedirectAndWebhookTest extends TestCase
         Event::assertNotDispatched(PaymentFailed::class);
     }
 
+    public function test_a_webhook_as_zaincash_sends_it_is_understood(): void
+    {
+        $this->fakeApi();
+
+        $token = $this->jwt([
+            'eventType' => 'STATUS_CHANGED',
+            'eventId' => 'evt-1',
+            'data' => ['transactionId' => 'TX-1001', 'orderId' => 'INV-77', 'currentStatus' => 'SUCCESS'],
+        ]);
+
+        $this->postJson('/zaincash/webhook', ['webhook_token' => $token])->assertOk();
+        Event::assertDispatched(PaymentSucceeded::class);
+    }
+
+    public function test_the_order_id_in_a_token_is_not_taken_for_the_reference(): void
+    {
+        $this->fakeApi();
+
+        $token = $this->jwt(['data' => ['transactionId' => 'TX-1001', 'orderId' => 'INV-77', 'currentStatus' => 'SUCCESS']]);
+
+        $this->assertTrue(ZainCash::verifyRedirect($token, 25000, self::REF)->isPaid());
+    }
+
     public function test_webhook_token_can_come_as_a_bearer_header(): void
     {
         $this->fakeApi();

@@ -9,7 +9,7 @@ Take ZainCash wallet payments in a Laravel app, using ZainCash's Payment Gateway
 
 Supports PHP 8.3+ and Laravel 11, 12 and 13.
 
-> **Status: written before full API access.** This was built from ZainCash's Quick Start guide (v1.0) while we waited for merchant credentials. Every endpoint path, field name, token claim and status word that isn't confirmed yet is in `config/zaincash.php`, marked `TODO: confirm`. Check them against the API reference before taking real payments. See [Still to confirm](#still-to-confirm).
+> **Status: not yet tried against ZainCash itself.** This was built from ZainCash's integration guide (v1.0) and other public v2 integrations. Every endpoint path, field name, token claim and status word is in `config/zaincash.php`, so it can be corrected there. Make a test payment before taking real ones. See [Still to confirm](#still-to-confirm).
 
 ## How a payment works
 
@@ -37,7 +37,7 @@ The service provider and the `ZainCash` facade are discovered automatically.
 
 ## Configuration
 
-ZainCash gives you a client ID, client secret and API key for each environment. Keep them in `.env`, never in code:
+ZainCash gives you a client ID, client secret, API key and service type for each environment. Keep them in `.env`, never in code:
 
 ```dotenv
 ZAINCASH_ENVIRONMENT=test            # test | production
@@ -45,11 +45,13 @@ ZAINCASH_ENVIRONMENT=test            # test | production
 ZAINCASH_TEST_CLIENT_ID=
 ZAINCASH_TEST_CLIENT_SECRET=
 ZAINCASH_TEST_API_KEY=
+ZAINCASH_TEST_SERVICE_TYPE=          # e.g. JAWS
 
 ZAINCASH_PRODUCTION_URL=             # ZainCash gives you this with the live account
 ZAINCASH_PRODUCTION_CLIENT_ID=
 ZAINCASH_PRODUCTION_CLIENT_SECRET=
 ZAINCASH_PRODUCTION_API_KEY=
+ZAINCASH_PRODUCTION_SERVICE_TYPE=
 ```
 
 It starts in `test`, which uses `https://pg-api-uat.zaincash.iq`. The client ID and secret get an OAuth2 access token, which is cached until shortly before it expires. The API key checks the signature of the tokens ZainCash sends you.
@@ -72,7 +74,6 @@ $checkout = ZainCash::createPayment([
     'successUrl' => route('zaincash.return', $order),
     'failureUrl' => route('zaincash.return', $order),
     'orderId' => 'INV-'.$order->id,
-    // 'webhookUrl' => route('zaincash.webhook'), once ZainCash confirms it takes one per payment
     // 'externalReferenceId' => ..., a new UUID is made for you if you leave it out
 ]);
 
@@ -145,7 +146,7 @@ Give ZainCash the full URL, for example `https://crm.example.com/zaincash/webhoo
 
 For each webhook, the package:
 
-1. reads the signed token from the body (`token`) or an `Authorization: Bearer` header. No token gets a `422`.
+1. reads the signed token from the body (`webhook_token` or `token`) or an `Authorization: Bearer` header. No token gets a `422`.
 2. checks its signature and expiry. A failure gets a `401`, and nothing else happens.
 3. asks the inquiry API for the transaction. If ZainCash can't be reached, it answers `503` so the webhook is sent again later.
 4. fires the events once per transaction and status. A repeat gets `200` with `"duplicate": true` and fires nothing. If a listener throws, the repeat is processed again.
@@ -200,15 +201,12 @@ The package logs nothing. Its exceptions and dumps never include your client sec
 
 ## Still to confirm
 
-These come from the Quick Start guide or common OAuth2 practice, not from the full API reference. Check each against ZainCash's docs or a test transaction, and fix them in `config/zaincash.php` if needed:
+Nothing here has been tried with real credentials yet. Check each against ZainCash's docs or a test transaction, and fix them in `config/zaincash.php` if needed:
 
 - The production host.
-- The OAuth2 scope names, and whether the client secret goes in the form body or as Basic auth.
-- Every name under `fields`: the payment request (`externalReferenceId`, `orderId`, `amount.value`, `amount.currency`, `successUrl`, `failureUrl`, `description`, `language`), the response (`transactionId`, `redirectUrl`), the inquiry response, and the reversal request.
-- The token claims (`transactionId`, `externalReferenceId`, `status`) and the token's query parameter (`token`).
-- Whether tokens are signed with the API key using HS256, and whether they always include `exp`.
-- The status words for success, failure and reversal.
-- How webhooks are registered (per payment, as `webhookUrl`, or once for the account) and how they carry their token.
+- Whether the inquiry answer includes your `externalReferenceId`. If it doesn't, `confirm()` and `verifyRedirect()` refuse the payment when you pass a reference.
+- Whether a payment can carry a description. It isn't sent for now.
+- Whether tokens always include `exp`.
 - Payment limits: minimum and maximum amounts, and how long a payment can wait.
 - When a payment can still be reversed.
 
@@ -219,7 +217,7 @@ use Illuminate\Support\Facades\Http;
 
 Http::fake([
     '*/oauth2/token' => Http::response(['access_token' => 'test', 'expires_in' => 3600]),
-    '*/transaction/init' => Http::response(['transactionId' => 'TX-1', 'redirectUrl' => 'https://pg-uat.zaincash.iq/pay/TX-1']),
+    '*/transaction/init' => Http::response(['transactionDetails' => ['transactionId' => 'TX-1'], 'redirectUrl' => 'https://pg-uat.zaincash.iq/pay/TX-1']),
 ]);
 ```
 

@@ -6,9 +6,10 @@
 |--------------------------------------------------------------------------
 |
 | Written from the ZainCash Payment Gateway integration guide v1.0
-| (https://docs.zaincash.iq/#QuickStart). Lines marked "TODO: confirm" are
-| names we could not read in the full reference yet. They live here, not in
-| code, so they can be corrected from .env or a published config file.
+| (https://docs.zaincash.iq/#QuickStart) and other public v2 integrations.
+| Lines marked "TODO: confirm" have not been checked against ZainCash itself.
+| They live here, not in code, so they can be corrected from .env or a
+| published config file.
 |
 */
 
@@ -26,18 +27,21 @@ return [
     /*
     | One set of credentials per environment. The client ID and secret get an
     | OAuth2 access token; the API key checks the signature of the tokens
-    | ZainCash sends back on the redirect and the webhook.
+    | ZainCash sends back on the redirect and the webhook. ZainCash also gives
+    | you a service type (e.g. "JAWS"), which every payment must carry.
     */
     'credentials' => [
         'test' => [
             'client_id' => env('ZAINCASH_TEST_CLIENT_ID'),
             'client_secret' => env('ZAINCASH_TEST_CLIENT_SECRET'),
             'api_key' => env('ZAINCASH_TEST_API_KEY'),
+            'service_type' => env('ZAINCASH_TEST_SERVICE_TYPE'),
         ],
         'production' => [
             'client_id' => env('ZAINCASH_PRODUCTION_CLIENT_ID'),
             'client_secret' => env('ZAINCASH_PRODUCTION_CLIENT_SECRET'),
             'api_key' => env('ZAINCASH_PRODUCTION_API_KEY'),
+            'service_type' => env('ZAINCASH_PRODUCTION_SERVICE_TYPE'),
         ],
     ],
 
@@ -49,7 +53,6 @@ return [
     ],
 
     'oauth' => [
-        // TODO: confirm the scope names and whether the secret goes in the body or as Basic auth.
         'scope' => env('ZAINCASH_SCOPE', 'payment:read payment:write reverse:write'),
         'client_auth' => env('ZAINCASH_CLIENT_AUTH', 'body'), // body | basic
     ],
@@ -57,6 +60,7 @@ return [
     // ZainCash accepts IQD only, in whole dinars.
     'currency' => 'IQD',
 
+    // en, ar or ku. Sent as ZainCash writes them: En, Ar, Ku.
     'language' => env('ZAINCASH_LANGUAGE', 'en'),
 
     /*
@@ -65,31 +69,32 @@ return [
     | look, in order; the first one present wins.
     */
     'fields' => [
-        // TODO: confirm every name in this block against the API reference.
         'init_request' => [
             'external_reference' => 'externalReferenceId',
             'order_id' => 'orderId',
+            'service_type' => 'serviceType',
             'amount' => 'amount.value',
             'currency' => 'amount.currency',
-            'success_url' => 'successUrl',
-            'failure_url' => 'failureUrl',
-            'description' => 'description',
+            'success_url' => 'redirectUrls.successUrl',
+            'failure_url' => 'redirectUrls.failureUrl',
+            // TODO: confirm. Not in the integrations we could read, so it isn't sent.
+            'description' => null,
             'language' => 'language',
-            // TODO: confirm. Set it if ZainCash takes a webhook URL with each payment
-            // instead of one registered for the merchant account.
+            // The webhook is registered once, for the merchant account. Name a field
+            // here if ZainCash ever takes one with each payment.
             'webhook_url' => null,
         ],
         'init_response' => [
-            'transaction_id' => ['transactionId', 'data.transactionId', 'id'],
+            'transaction_id' => ['transactionDetails.transactionId', 'transactionId', 'data.transactionId', 'id'],
             'redirect_url' => ['redirectUrl', 'data.redirectUrl'],
         ],
         'transaction' => [
-            'transaction_id' => ['transactionId', 'data.transactionId', 'id'],
-            'external_reference' => ['externalReferenceId', 'data.externalReferenceId'],
-            'order_id' => ['orderId', 'data.orderId'],
+            'transaction_id' => ['transactionDetails.transactionId', 'transactionId', 'data.transactionId', 'id'],
+            'external_reference' => ['transactionDetails.externalReferenceId', 'externalReferenceId', 'data.externalReferenceId'],
+            'order_id' => ['transactionDetails.orderId', 'orderId', 'data.orderId'],
             'status' => ['status', 'data.status', 'transactionStatus'],
-            'amount' => ['amount.value', 'amount', 'data.amount.value', 'data.amount'],
-            'currency' => ['amount.currency', 'currency', 'data.amount.currency', 'data.currency'],
+            'amount' => ['transactionDetails.amount.value', 'amount.value', 'amount', 'data.amount.value', 'data.amount'],
+            'currency' => ['transactionDetails.amount.currency', 'amount.currency', 'currency', 'data.amount.currency', 'data.currency'],
         ],
         'reverse_request' => [
             'transaction_id' => 'transactionId',
@@ -97,29 +102,32 @@ return [
             'reason' => 'reason',
         ],
         'token_claims' => [
-            'transaction_id' => ['transactionId', 'transaction_id', 'id'],
-            'external_reference' => ['externalReferenceId', 'orderId'],
-            'status' => ['status'],
+            'transaction_id' => ['data.transactionId', 'transactionId', 'transaction_id', 'id'],
+            'external_reference' => ['data.externalReferenceId', 'externalReferenceId'],
+            'status' => ['data.currentStatus', 'status'],
         ],
         // Where the webhook puts its signed token: a body field, else a Bearer header.
-        'webhook_token' => ['token', 'webhookToken', 'data.token'],
+        'webhook_token' => ['webhook_token', 'token', 'webhookToken', 'data.token'],
         // Query parameter ZainCash adds to the success / failure URL.
         'redirect_token' => 'token',
     ],
 
     /*
     | Status words that count as paid, failed or reversed. Anything else is
-    | treated as still pending. Compared without regard to case.
+    | treated as still pending (PENDING, OTP_SENT, and
+    | CUSTOMER_AUTHENTICATION_REQUIRED among them). Compared without regard
+    | to case. COMPLETED is ZainCash's word for a finished reversal, so it is
+    | never a paid payment: it counts only in the answer to a reversal.
     */
     'statuses' => [
-        // TODO: confirm the exact status list.
-        'success' => ['SUCCESS', 'SUCCESSFUL', 'COMPLETED', 'PAID', 'APPROVED'],
+        'success' => ['SUCCESS'],
         'failed' => ['FAILED', 'FAILURE', 'DECLINED', 'REJECTED', 'CANCELLED', 'CANCELED', 'EXPIRED', 'ERROR'],
-        'reversed' => ['REVERSED', 'REFUNDED'],
+        'reversed' => ['REFUNDED', 'REVERSED'],
+        'reversal_done' => ['COMPLETED'],
     ],
 
     'jwt' => [
-        // TODO: confirm. Only HMAC algorithms are accepted; "none" never is.
+        // Only HMAC algorithms are accepted; "none" never is.
         'algorithm' => env('ZAINCASH_JWT_ALGORITHM', 'HS256'),
         // Seconds of clock difference allowed when checking exp / nbf / iat.
         'leeway' => (int) env('ZAINCASH_JWT_LEEWAY', 60),
